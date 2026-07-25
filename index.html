@@ -97,6 +97,49 @@
       letter-spacing: 0.05em;
     }
 
+    .share-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 16px;
+      padding: 9px 18px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: var(--surface2);
+      color: var(--gold);
+      font-family: 'Noto Sans TC', sans-serif;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .share-btn:hover { border-color: var(--gold); background: rgba(212,168,67,0.12); }
+    .share-btn:active { transform: scale(0.96); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%) translateY(16px);
+      max-width: 90%;
+      background: var(--surface2);
+      border: 1px solid var(--gold);
+      color: var(--gold-light);
+      padding: 12px 20px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 999;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
     /* Step indicator */
     .steps {
       display: flex;
@@ -623,7 +666,11 @@
     <img src="logo.png" alt="花園夜市" class="header-logo" />
     <h1>花 園 夜 市</h1>
     <p>攤商資料登錄系統</p>
+    <button class="share-btn" onclick="shareLink()">🔗 複製分享連結</button>
   </div>
+
+  <!-- Toast -->
+  <div class="toast" id="shareToast"></div>
 
   <!-- Step dots -->
   <div class="steps">
@@ -1301,6 +1348,51 @@
     const btn = document.getElementById('submitBtn');
     btn.disabled = false;
     btn.innerHTML = '送出登錄資料';
+  }
+
+  let shareToastTimer;
+  function showToast(msg, isError) {
+    const el = document.getElementById('shareToast');
+    el.textContent = msg;
+    el.style.borderColor = isError ? 'var(--red)' : 'var(--gold)';
+    el.style.color = isError ? '#ff8060' : 'var(--gold-light)';
+    el.classList.add('show');
+    clearTimeout(shareToastTimer);
+    shareToastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  async function shareLink() {
+    const url = window.location.href;
+
+    // On mobile, prefer the native share sheet when available
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: '花園夜市・攤商登錄', url });
+        return;
+      } catch (err) {
+        // user cancelled the share sheet — do nothing
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast('🔗 連結已複製，可以貼給攤商囉！');
+    } catch (err) {
+      showToast('複製失敗，請手動複製網址列的連結', true);
+    }
   }
 </script>
 </body>
