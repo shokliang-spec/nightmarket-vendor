@@ -853,6 +853,11 @@
       </div>
 
       <div class="field" style="margin-top:14px">
+        <label>車牌（選填）</label>
+        <input type="text" id="plate" placeholder="例：ABC1234，一個攤位限一台" maxlength="12" autocapitalize="characters" autocomplete="off" />
+      </div>
+
+      <div class="field" style="margin-top:14px">
         <label>Line ID</label>
         <input type="text" id="line_id" placeholder="Line ID" maxlength="60" />
       </div>
@@ -1094,6 +1099,8 @@
     if (!days.length) { showStatus('請選擇擺攤星期', 'error'); return; }
     if (!groups.length && !document.getElementById('editingId').value) { showStatus('請選擇排數和攤號', 'error'); return; }
     if (!name) { showStatus('請填寫攤名', 'error'); return; }
+    const plate = document.getElementById('plate').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (plate && (plate.length < 4 || plate.length > 10)) { showStatus('車牌格式不正確，請再確認', 'error'); return; }
 
     const btn = document.getElementById('submitBtn');
     btn.disabled = true;
@@ -1129,6 +1136,7 @@
         description: document.getElementById('description').value.trim() || null,
         contact_name: document.getElementById('contact_name').value.trim() || null,
         contact_phone: document.getElementById('contact_phone').value.trim() || null,
+        plate: plate || null,
         line_id: document.getElementById('line_id').value.trim() || null,
         facebook: document.getElementById('facebook').value.trim() || null,
         instagram: document.getElementById('instagram').value.trim() || null,
@@ -1184,7 +1192,17 @@
         ${category ? `<div class="success-detail-row"><span>類別</span><span>${category}</span></div>` : ''}
         ${record.products ? `<div class="success-detail-row"><span>商品</span><span>${record.products}</span></div>` : ''}
         ${photoUrl ? `<div class="success-detail-row"><span>照片</span><span>✓ 已上傳</span></div>` : ''}
+        ${plate ? `<div class="success-detail-row"><span>車牌</span><span>${plate}</span></div>` : ''}
+        <div id="plateHint"></div>
       `;
+
+      // 車牌還沒登記停車就提醒；查不到不影響登錄結果
+      if (plate) {
+        supabaseClient.rpc('plate_registered', { p_plate: plate }).then(({ data, error }) => {
+          const hint = document.getElementById('plateHint');
+          if (!error && data === false && hint) hint.innerHTML = '<div style="margin-top:12px;padding:12px;border:1px solid var(--gold);border-radius:8px;text-align:left;line-height:1.6">這個車牌還沒有登記停車，請再到<a href="https://park.gdnm.life/" style="color:var(--gold-light);font-weight:700">車輛登記</a>填寫。</div>';
+        });
+      }
 
     } catch (err) {
       showStatus('❌ ' + err.message, 'error');
@@ -1274,6 +1292,7 @@
     document.getElementById('description').value = v.description || '';
     document.getElementById('contact_name').value = v.contact_name || '';
     document.getElementById('contact_phone').value = v.contact_phone || '';
+    document.getElementById('plate').value = v.plate || '';
     document.getElementById('line_id').value = v.line_id || '';
     document.getElementById('facebook').value = v.facebook || '';
     document.getElementById('instagram').value = v.instagram || '';
@@ -1328,6 +1347,7 @@
     document.getElementById('description').value = '';
     document.getElementById('contact_name').value = '';
     document.getElementById('contact_phone').value = '';
+    document.getElementById('plate').value = '';
     document.getElementById('line_id').value = '';
     document.getElementById('facebook').value = '';
     document.getElementById('instagram').value = '';
