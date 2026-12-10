@@ -1092,7 +1092,7 @@
     const stall_type = document.querySelector('input[name="stall_type"]:checked')?.value || null;
 
     if (!days.length) { showStatus('請選擇擺攤星期', 'error'); return; }
-    if (!groups.length) { showStatus('請選擇排數和攤號', 'error'); return; }
+    if (!groups.length && !document.getElementById('editingId').value) { showStatus('請選擇排數和攤號', 'error'); return; }
     if (!name) { showStatus('請填寫攤名', 'error'); return; }
 
     const btn = document.getElementById('submitBtn');
@@ -1140,17 +1140,18 @@
 
       // Build one record per stall (each group × each stall)
       const editId = document.getElementById('editingId').value;
-      let stallSummary, record;
+      let stallSummary, record, records = [null];
       if (editId) {
         // Edit mode: PATCH existing record
-        const { error: updateError } = await supabaseClient
-          .from('vendors').update(base).eq('id', editId);
+        const { data: updated, error: updateError } = await supabaseClient
+          .rpc('vendor_update', { p_id: editId, p_phone: editLookupPhone, p: base });
         if (updateError) throw new Error('資料更新失敗：' + updateError.message);
+        if (!updated) throw new Error('資料更新失敗，請重新查詢後再試');
         stallSummary = '已更新';
         record = base;
       } else {
         // New mode: INSERT records
-        const records = [];
+        records = [];
         groups.forEach(g => {
           g.stalls.forEach(s => {
             records.push({ ...base, row_number: g.row, stall_number: s });
@@ -1178,7 +1179,7 @@
 
       document.getElementById('successDetail').innerHTML = `
         <div class="success-detail-row"><span>星期</span><span>${dayStr}</span></div>
-        <div class="success-detail-row"><span>攤位</span><span>${stallSummary}（共${records.length}格）</span></div>
+        <div class="success-detail-row"><span>攤位</span><span>${stallSummary}${editId ? '' : `（共${records.length}格）`}</span></div>
         <div class="success-detail-row"><span>攤名</span><span>${name}</span></div>
         ${category ? `<div class="success-detail-row"><span>類別</span><span>${category}</span></div>` : ''}
         ${record.products ? `<div class="success-detail-row"><span>商品</span><span>${record.products}</span></div>` : ''}
@@ -1205,6 +1206,7 @@
     if (mode==='new') clearEditMode();
   }
 
+  let editLookupPhone = '';  // 查詢時用的電話，更新時用來確認是本人
   async function doLookup() {
     const phone = document.getElementById('lookupPhone').value.trim();
     if (!phone) { showLookupStatus('請輸入電話號碼', 'error'); return; }
@@ -1213,11 +1215,8 @@
     showLookupStatus('', '');
     document.getElementById('lookupResults').innerHTML = '';
     try {
-      const res = await supabaseClient
-        .from('vendors')
-        .select('*')
-        .eq('contact_phone', phone)
-        .eq('is_active', true);
+      const res = await supabaseClient.rpc('vendor_lookup', { p_phone: phone });
+      editLookupPhone = phone;
       if (res.error) throw new Error(res.error.message);
       const rows = res.data || [];
       if (!rows.length) {
