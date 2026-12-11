@@ -620,6 +620,14 @@
     .edit-record.selected { border-color: var(--gold); background: rgba(212,168,67,0.08); }
     .edit-record-name { font-size: 0.95rem; font-weight: 600; color: var(--text); }
     .edit-record-meta { font-size: 0.78rem; color: var(--text-dim); margin-top: 3px; }
+    .psd-toggle { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 0.86rem; color: var(--text-dim); cursor: pointer; }
+    .psd-toggle input, .psd-head input { -webkit-appearance: checkbox; appearance: auto; width: 20px; height: 20px; min-width: 20px; padding: 0; margin: 0; accent-color: var(--gold); }
+    .psd-row { padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); }
+    .psd-row.off { opacity: .45; }
+    .psd-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.9rem; color: var(--text); }
+    .psd-days { display: flex; gap: 6px; flex-wrap: wrap; }
+    .psd-days .day-check + label { padding: 6px 12px; font-size: 0.82rem; }
+    .psd-hint { font-size: 0.8rem; color: var(--text-dim); margin-bottom: 10px; line-height: 1.6; }
     .lookup-screen { display: none; }
     .lookup-screen.show { display: block; }
     .btn-lookup {
@@ -721,8 +729,9 @@
     <div class="section">
       <div class="section-title">攤位位置</div>
 
-      <div class="select-label" style="margin-bottom:8px">擺攤星期（可多選）</div>
-      <div class="day-checks">
+      <div id="newStallPick">
+      <div class="select-label" style="margin-bottom:8px" id="globalDayLabel">擺攤星期（可多選）</div>
+      <div class="day-checks" id="globalDays">
         <input class="day-check" type="checkbox" id="day_thu" value="週四" onchange="updateStep()">
         <label for="day_thu">週四</label>
         <input class="day-check" type="checkbox" id="day_fri" value="週五" onchange="updateStep()">
@@ -787,6 +796,15 @@
         </div>
       </div>
       <button class="btn-add-row" id="btn-add-row" onclick="addRowGroup()">＋ 新增另一排</button>
+      <div id="perStallWrap" style="display:none;margin-top:14px">
+        <label class="psd-toggle"><input type="checkbox" id="perStallToggle" onchange="renderPerStallDays()">不同攤位的擺攤星期不一樣</label>
+        <div id="perStallList"></div>
+      </div>
+      </div>
+      <div id="editStallPick" style="display:none">
+        <div class="psd-hint">勾選要一起更新的攤位（同一家店的資料會一起改），每一格可以分別設定擺攤星期。要換攤位請聯絡管理室。</div>
+        <div id="editStallList"></div>
+      </div>
     </div>
 
     <!-- Section 2: 攤商類別 -->
@@ -934,6 +952,25 @@
 
 
 
+  const DAY_ORDER = ['週四','週五','週六','週日'];
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function rowLabel(r) { const m = {'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9,'十':10,'十一':11,'十二':12,'十四':14,'十六':16,'十七':17,'十八':18,'十九':19,'二十':20,'二十一':21,'二十二':22,'二十三':23}; const k = String(r||'').replace('排',''); return (m[k] || k) + '排'; }
+  function dayChips(prefix, selected) {
+    return DAY_ORDER.map((d, i) => { const id = prefix + '_' + i; return `<input class="day-check" type="checkbox" id="${id}" value="${d}"${selected.includes(d) ? ' checked' : ''}><label for="${id}">${d}</label>`; }).join('');
+  }
+  function chipDays(container) { return Array.from(container.querySelectorAll('.day-check:checked')).map(el => el.value); }
+  function selectedStallList() { const out = []; getAllStallGroups().forEach(g => g.stalls.forEach(s => out.push({ row: g.row, stall: s }))); return out; }
+  function renderPerStallDays() {
+    const wrap = document.getElementById('perStallWrap'); const list = document.getElementById('perStallList');
+    const stalls = selectedStallList(); wrap.style.display = stalls.length >= 2 ? 'block' : 'none';
+    const on = stalls.length >= 2 && document.getElementById('perStallToggle').checked;
+    document.getElementById('globalDays').style.display = on ? 'none' : ''; document.getElementById('globalDayLabel').style.display = on ? 'none' : '';
+    if (!on) { list.innerHTML = ''; return; }
+    const prev = {}; list.querySelectorAll('.psd-row').forEach(r => prev[r.dataset.key] = chipDays(r));
+    const def = getSelectedDays();
+    list.innerHTML = stalls.map((x, i) => { const key = x.row + '|' + x.stall; return `<div class="psd-row" data-key="${esc(key)}" data-row="${esc(x.row)}" data-stall="${esc(x.stall)}"><div class="psd-head">${esc(rowLabel(x.row))} ${esc(x.stall)}號</div><div class="psd-days">${dayChips('psd' + i, prev[key] || def)}</div></div>`; }).join('');
+  }
+
   // Row groups management
   let rowGroupCount = 1;
   const MAX_GROUPS = 3;
@@ -1040,6 +1077,7 @@
   }
 
   function updateStep() {
+    if (document.getElementById('editingId').value === '') renderPerStallDays();
     const days = getSelectedDays();
     const groups = getAllStallGroups();
     const name = document.getElementById('stall_name').value.trim();
@@ -1096,7 +1134,17 @@
     const category = document.querySelector('input[name="category"]:checked')?.value || null;
     const stall_type = document.querySelector('input[name="stall_type"]:checked')?.value || null;
 
-    if (!days.length) { showStatus('請選擇擺攤星期', 'error'); return; }
+    const editMode = !!document.getElementById('editingId').value;
+    const perStallOn = !editMode && document.getElementById('perStallWrap').style.display !== 'none' && document.getElementById('perStallToggle').checked;
+    let perStall = [], editItems = [];
+    if (editMode) {
+      document.querySelectorAll('#editStallList .psd-row').forEach(r => { if (r.querySelector('.psd-pick').checked) editItems.push({ id: r.dataset.id, days: chipDays(r), label: r.dataset.label }); });
+      if (!editItems.length) { showStatus('請至少勾選一個要更新的攤位', 'error'); return; }
+      if (editItems.some(x => !x.days.length)) { showStatus('每個勾選的攤位都要選擺攤星期', 'error'); return; }
+    } else if (perStallOn) {
+      document.querySelectorAll('#perStallList .psd-row').forEach(r => perStall.push({ row: r.dataset.row, stall: r.dataset.stall, days: chipDays(r) }));
+      if (perStall.some(x => !x.days.length)) { showStatus('每個攤位都要選擺攤星期', 'error'); return; }
+    } else if (!days.length) { showStatus('請選擇擺攤星期', 'error'); return; }
     if (!groups.length && !document.getElementById('editingId').value) { showStatus('請選擇排數和攤號', 'error'); return; }
     if (!name) { showStatus('請填寫攤名', 'error'); return; }
     const plate = document.getElementById('plate').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -1126,7 +1174,7 @@
         photoUrl = urlData.publicUrl;
       }
 
-      const dayStr = days.join('、');
+      let dayStr = days.join('、');
       const base = {
         day_of_week: dayStr,
         stall_name: name,
@@ -1151,23 +1199,30 @@
       let stallSummary, record, records = [null];
       if (editId) {
         // Edit mode: PATCH existing record
+        const items = editItems.map(x => ({ id: x.id, day_of_week: x.days.join('、') }));
         const { data: updated, error: updateError } = await supabaseClient
-          .rpc('vendor_update', { p_id: editId, p_phone: editLookupPhone, p: base });
+          .rpc('vendor_update_many', { p_phone: editLookupPhone, p: base, p_items: items });
         if (updateError) throw new Error('資料更新失敗：' + updateError.message);
         if (!updated) throw new Error('資料更新失敗，請重新查詢後再試');
-        stallSummary = '已更新';
+        stallSummary = editItems.map(x => x.label + '（' + x.days.join('、') + '）').join('；');
+        dayStr = '依攤位';
         record = base;
       } else {
         // New mode: INSERT records
         records = [];
-        groups.forEach(g => {
-          g.stalls.forEach(s => {
-            records.push({ ...base, row_number: g.row, stall_number: s });
+        if (perStallOn) {
+          perStall.forEach(x => records.push({ ...base, row_number: x.row, stall_number: x.stall, day_of_week: x.days.join('、') }));
+          dayStr = '依攤位';
+        } else {
+          groups.forEach(g => {
+            g.stalls.forEach(s => {
+              records.push({ ...base, row_number: g.row, stall_number: s });
+            });
           });
-        });
+        }
         const { error: insertError } = await supabaseClient.from('vendors').insert(records);
         if (insertError) throw new Error('資料儲存失敗：' + insertError.message);
-        stallSummary = groups.map(g => g.row + ' ' + g.stalls.join('、') + '號').join('；');
+        stallSummary = perStallOn ? perStall.map(x => rowLabel(x.row) + ' ' + x.stall + '號（' + x.days.join('、') + '）').join('；') : groups.map(g => rowLabel(g.row) + ' ' + g.stalls.join('、') + '號').join('；');
         record = { ...base, stall_number: stallSummary };
       }
 
@@ -1186,13 +1241,13 @@
       }
 
       document.getElementById('successDetail').innerHTML = `
-        <div class="success-detail-row"><span>星期</span><span>${dayStr}</span></div>
-        <div class="success-detail-row"><span>攤位</span><span>${stallSummary}${editId ? '' : `（共${records.length}格）`}</span></div>
-        <div class="success-detail-row"><span>攤名</span><span>${name}</span></div>
-        ${category ? `<div class="success-detail-row"><span>類別</span><span>${category}</span></div>` : ''}
-        ${record.products ? `<div class="success-detail-row"><span>商品</span><span>${record.products}</span></div>` : ''}
+        <div class="success-detail-row"><span>星期</span><span>${esc(dayStr)}</span></div>
+        <div class="success-detail-row"><span>攤位</span><span>${esc(stallSummary)}${editId ? '' : `（共${records.length}格）`}</span></div>
+        <div class="success-detail-row"><span>攤名</span><span>${esc(name)}</span></div>
+        ${category ? `<div class="success-detail-row"><span>類別</span><span>${esc(category)}</span></div>` : ''}
+        ${record.products ? `<div class="success-detail-row"><span>商品</span><span>${esc(record.products)}</span></div>` : ''}
         ${photoUrl ? `<div class="success-detail-row"><span>照片</span><span>✓ 已上傳</span></div>` : ''}
-        ${plate ? `<div class="success-detail-row"><span>車牌</span><span>${plate}</span></div>` : ''}
+        ${plate ? `<div class="success-detail-row"><span>車牌</span><span>${esc(plate)}</span></div>` : ''}
         <div id="plateHint"></div>
       `;
 
@@ -1249,21 +1304,46 @@
     }
   }
 
+  function summarizeStalls(list) {
+    const groups = new Map();
+    list.forEach(v => { const k = v.row_number + '|' + (v.day_of_week || '未填星期'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(v.stall_number); });
+    const parts = [];
+    groups.forEach((nums, k) => {
+      const [row, day] = k.split('|'); const sorted = nums.slice().sort((x, y) => parseFloat(x) - parseFloat(y)); const runs = [];
+      sorted.forEach(n => { const last = runs[runs.length - 1]; if (last && /^\d+$/.test(n) && /^\d+$/.test(last[1]) && +n === +last[1] + 1) last[1] = n; else runs.push([n, n]); });
+      parts.push(rowLabel(row) + ' ' + runs.map(r => r[0] === r[1] ? r[0] : r[0] + '～' + r[1]).join('、') + '號（' + day + '）');
+    });
+    return parts.join('；') + (list.length > 1 ? '，共 ' + list.length + ' 格' : '');
+  }
+  function shopKey(v) { return String(v.stall_name || '').trim(); }
   function renderLookupResults(rows) {
     const container = document.getElementById('lookupResults');
-    container.innerHTML = '<div style="font-size:0.82rem;color:var(--text-dim);margin-bottom:10px">找到 ' + rows.length + ' 筆資料，請選擇要修改的項目：</div>';
-    rows.forEach(function(v) {
-      const div = document.createElement('div');
-      div.className = 'edit-record';
-      div.innerHTML = '<div class="edit-record-name">' + (v.stall_name||'（未填攤名）') + '</div>' +
-        '<div class="edit-record-meta">' + v.row_number + ' ' + v.stall_number + '號 ／ ' + (v.day_of_week||'') + (v.category?' ／ '+v.category:'') + '</div>';
+    const shops = new Map();
+    rows.slice().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))).forEach(v => { const k = shopKey(v); if (!shops.has(k)) shops.set(k, []); shops.get(k).push(v); });
+    container.innerHTML = '<div style="font-size:0.82rem;color:var(--text-dim);margin-bottom:10px">找到 ' + shops.size + ' 家店，請選擇要修改的店：</div>';
+    shops.forEach((list, name) => {
+      const div = document.createElement('div'); div.className = 'edit-record';
+      const meta = summarizeStalls(list);
+      div.innerHTML = '<div class="edit-record-name">' + esc(name || '（未填攤名）') + '</div><div class="edit-record-meta">' + esc(meta) + '</div>';
       div.onclick = function() {
         document.querySelectorAll('.edit-record').forEach(el => el.classList.remove('selected'));
         div.classList.add('selected');
-        loadEditRecord(v);
+        loadEditShop(list);
       };
       container.appendChild(div);
     });
+  }
+
+  function loadEditShop(list) {
+    const latest = list[list.length - 1];
+    loadEditRecord(latest);
+    document.getElementById('newStallPick').style.display = 'none';
+    document.getElementById('editStallPick').style.display = 'block';
+    document.getElementById('editStallList').innerHTML = list.map((v, i) => {
+      const label = rowLabel(v.row_number) + ' ' + v.stall_number + '號';
+      const days = String(v.day_of_week || '').split('、').map(x => x.trim());
+      return `<div class="psd-row" data-id="${esc(v.id)}" data-label="${esc(label)}"><label class="psd-head"><input type="checkbox" class="psd-pick" checked onchange="this.closest('.psd-row').classList.toggle('off', !this.checked)">${esc(label)}</label><div class="psd-days">${dayChips('esd' + i, days)}</div></div>`;
+    }).join('');
   }
 
   function loadEditRecord(v) {
@@ -1311,6 +1391,9 @@
 
   function clearEditMode() {
     document.getElementById('editingId').value = '';
+    document.getElementById('newStallPick').style.display = '';
+    document.getElementById('editStallPick').style.display = 'none';
+    document.getElementById('editStallList').innerHTML = '';
     document.getElementById('editBadge').style.display = 'none';
     document.getElementById('submitBtn').textContent = '送出登錄資料';
   }
@@ -1340,6 +1423,8 @@
       </div>`;
     rowGroupCount = 1;
     document.getElementById('btn-add-row').disabled = false;
+    document.getElementById('perStallToggle').checked = false; document.getElementById('perStallList').innerHTML = ''; document.getElementById('perStallWrap').style.display = 'none';
+    document.getElementById('globalDays').style.display = ''; document.getElementById('globalDayLabel').style.display = '';
     document.querySelectorAll('input[name="category"]').forEach(el => el.checked = false);
     document.querySelectorAll('input[name="stall_type"]').forEach(el => el.checked = false);
     document.getElementById('stall_name').value = '';
